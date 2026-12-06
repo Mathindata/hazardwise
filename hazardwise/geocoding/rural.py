@@ -10,7 +10,7 @@ Road, Twp -> Township Road, 'Rural X County' -> 'X County'); (3) Photon
 (4) locality/county centroid via base+Photon, method marked 'centroid' so
 downstream precision gating engages."""
 from __future__ import annotations
-import json, re, urllib.parse, urllib.request
+import dataclasses, json, re, urllib.parse, urllib.request
 
 PHOTON = "https://photon.komoot.io/api/?q={q}&limit=1&bbox=-141,41,-52,84"
 UA = {"User-Agent": "HazardWise-geocoder/0.19"}
@@ -74,11 +74,12 @@ class RuralAwareGeocoder:
             for v in _variants(address):                      # stage 2
                 try:
                     r = self.base.geocode(v)
-                    r.method = (getattr(r, "method", "") or "") + \
-                        f" [rural variant: '{v}']"
-                    return r
                 except Exception:
-                    pass
+                    continue
+                # GeocodeResult is frozen: build a new one instead of assigning.
+                # (Assigning raised inside the old try, so every stage-2 hit was lost.)
+                note = (getattr(r, "method", "") or "") + f" [rural variant: '{v}']"
+                return dataclasses.replace(r, method=note)
             for q in [address] + _variants(address):          # stage 3
                 try:
                     hit = _photon(q)
