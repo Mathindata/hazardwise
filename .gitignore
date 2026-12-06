@@ -33,3 +33,5 @@ Thumbs.db
 # Duplicate files (you have "SETUP (1).md" etc. — clean these up before pushing)
 *(1).md
 *(2).md
+# Downloaded reference data (re-create with scripts/fetch_ats_grid.py)
+data/ats/
