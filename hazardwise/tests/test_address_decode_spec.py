@@ -146,3 +146,16 @@ def test_unknown_spacing_uses_mid_mile_and_wide_radius():
 ])
 def test_invalid_or_unsupported_give_nothing(r):
     assert rural_points(r, GRID) == []
+
+
+# ------------------------------------------------------------------ step 4: fitted offset
+
+@written(bilinear, rural_points)
+def test_offset_moves_the_point_along_the_road():
+    # numbering starts offset_m metres past the cross road (fitted per municipality)
+    r = RuralGrid("52137", "range", 222, 521, 37, 80.0, offset_m=100.0)
+    p = {p.meridian: p for p in rural_points(r, GRID)}[4]
+    assert close((p.lon, p.lat), expect(4, 22, 52, 2 / 6, (1 + 100 / MILE_M + 37 / 80) / 6))
+    t = RuralGrid("22137", "township", 521, 221, 37, 80.0, offset_m=100.0)
+    q = {p.meridian: p for p in rural_points(t, GRID)}[4]
+    assert close((q.lon, q.lat), expect(4, 22, 52, (1 + 100 / MILE_M + 37 / 80) / 6, 1 / 6))

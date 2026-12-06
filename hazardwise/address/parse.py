@@ -70,14 +70,20 @@ class RuralGrid:
                 (on a range road: the township road to the south; on a township road: the
                 range road to the east)
     units:      position past that cross road, e.g. 37
-    units_per_mile: 40 for the standard 5-digit form; None when the county spacing is unknown
+    units_per_mile: numbers per mile along the road (default guess 40; schemes.py replaces it
+                with the value fitted for the municipality); None when unknown
+    offset_m:   metres between the cross road's line and where numbering starts (fitted per
+                municipality, usually 20-55 m; 0 until a scheme is applied)
+    scheme:     plain note on which scheme was applied, for the report
     """
     number: str
     road_kind: str
     road: int
     prefix: int
     units: int
-    units_per_mile: int | None
+    units_per_mile: float | None
+    offset_m: float = 0.0
+    scheme: str = "default guess (2 unit digits, 40 per mile)"
 
 
 @dataclass

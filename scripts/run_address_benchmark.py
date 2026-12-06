@@ -33,11 +33,12 @@ sys.path.insert(0, str(ROOT))
 from hazardwise.address.decode import lld_point, rural_points  # noqa: E402
 from hazardwise.address.grid import TownshipGrid, distance_m  # noqa: E402
 from hazardwise.address.parse import parse  # noqa: E402
+from hazardwise.address.schemes import SchemeTable  # noqa: E402
 
 THRESHOLDS = (100, 500, 1000, 5000)
 
 
-def run_grid(rows, grid):
+def run_grid(rows, grid, table=None):
     out = []
     for r in rows:
         truth = (float(r["true_lon"]), float(r["true_lat"]))
@@ -47,7 +48,13 @@ def run_grid(rows, grid):
             p = lld_point(a.lld, grid)
             cands = [p] if p else []
         elif a.rural:
-            cands = rural_points(a.rural, grid)
+            pairs = table.apply(a.rural, a.locality) if table else [(a.rural, None)]
+            for rr, sc in pairs:
+                for p in rural_points(rr, grid):
+                    if sc:
+                        p.radius_m = max(p.radius_m, sc.radius_m)
+                    p.method = f"{p.method} | {rr.scheme}"
+                    cands.append(p)
         if not cands:
             why = f"no grid candidate (parsed as {a.kind})"
             if a.rural:
@@ -141,6 +148,8 @@ def main(argv=None) -> int:
     ap.add_argument("--kind", choices=["rural_grid", "lld", "civic"], help="one case kind only")
     ap.add_argument("--variant", help="one variant only, e.g. clean")
     ap.add_argument("--out", default="benchmarks/results")
+    ap.add_argument("--no-schemes", action="store_true",
+                    help="ignore the fitted municipality schemes (old fixed 40-per-mile rule)")
     a = ap.parse_args(argv)
     methods = a.method or ["grid"]
 
@@ -157,7 +166,11 @@ def main(argv=None) -> int:
     if "grid" in methods:
         grid = TownshipGrid.from_geojson(a.grid)
         print(f"grid: {len(grid)} townships")
-        results["grid"] = run_grid(rows, grid)
+        table = None if a.no_schemes else SchemeTable.load()
+        if table is not None and not table.schemes:
+            print("no scheme table found (run calibrate_rural_schemes.py); using the fixed rule")
+            table = None
+        results["grid"] = run_grid(rows, grid, table)
     if "old" in methods:
         results["old"] = run_old(rows, Path(a.out).parent / "cache" / "old_geocoder.json")
 

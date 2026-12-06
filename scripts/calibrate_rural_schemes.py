@@ -136,7 +136,7 @@ def calibrate(records, grid, min_n=8):
     return sorted(out, key=lambda r: -int(r.get("n_fit", 0)))
 
 
-def nar_records(nar_root: Path):
+def nar_records(nar_root: Path, exclude: set[str] = frozenset()):
     locs = nb.load_locations(nb.find_files(nar_root, "Location"))
     seen = set()
     for r in nb.read_rows(nb.find_files(nar_root, "Address")):
@@ -146,7 +146,7 @@ def nar_records(nar_root: Path):
             continue
         street = nb.street_of(r)
         m = nb.ROAD_WORDS.search(street)
-        if not m or r["LOC_GUID"] in seen:
+        if not m or r["LOC_GUID"] in seen or r["LOC_GUID"] in exclude:
             continue
         seen.add(r["LOC_GUID"])
         kind = "range" if m.group(1).upper().startswith(("RANGE", "RGE")) else "township"
@@ -164,9 +164,16 @@ def main(argv=None) -> int:
     ap.add_argument("--nar", required=True)
     ap.add_argument("--grid", default="data/ats/townships.geojson")
     ap.add_argument("--out", default="hazardwise/address/data/rural_schemes_ab.csv")
+    ap.add_argument("--exclude", default="benchmarks/address_ab.csv",
+                    help="benchmark CSV whose buildings are left out of the fit (held out); "
+                         "pass '' to use every address")
     a = ap.parse_args(argv)
     grid = TownshipGrid.from_geojson(a.grid)
-    recs = list(nar_records(Path(a.nar)))
+    exclude = set()
+    if a.exclude and Path(a.exclude).exists():
+        exclude = {r["loc_guid"] for r in csv.DictReader(open(a.exclude, encoding="utf-8"))}
+        print(f"holding out {len(exclude):,} benchmark buildings from the fit")
+    recs = list(nar_records(Path(a.nar), exclude))
     print(f"{len(recs):,} rural addresses with building points")
     rows = calibrate(recs, grid)
     out = Path(a.out)
