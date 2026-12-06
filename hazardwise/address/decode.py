@@ -160,11 +160,12 @@ def rural_points(r: RuralGrid, grid: TownshipGrid) -> list[GridPoint]:
     if r.units_per_mile is None:
         offset = 0.5
         radius_m = MILE_M / 2
-        method = "Rural grid address: midpoint of the mile"
+        method = "midpoint of the mile (spacing unknown)"
     else:
-        offset = r.units / r.units_per_mile
+        # numbering starts offset_m metres past the cross road (fitted per municipality)
+        offset = r.offset_m / MILE_M + r.units / r.units_per_mile
         radius_m = MILE_M / r.units_per_mile
-        method = "Rural grid address: calculated from address units"
+        method = "calculated from address units"
 
     if r.road_kind == "range":
         range_number, township_number = road_grid_number, cross_grid_number
@@ -179,6 +180,7 @@ def rural_points(r: RuralGrid, grid: TownshipGrid) -> list[GridPoint]:
         if township is not None:
             lon, lat = bilinear(township, u, v)
             points.append(GridPoint(
-                lon, lat, meridian, range_number, township_number, radius_m, method
+                lon, lat, meridian, range_number, township_number, radius_m,
+                f"{r.number} {r.road_kind} road {r.road}, W{meridian}: {method}"
             ))
     return points
