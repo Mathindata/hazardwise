@@ -34,12 +34,15 @@ from hazardwise.address.decode import lld_point, rural_points  # noqa: E402
 from hazardwise.address.grid import TownshipGrid, distance_m  # noqa: E402
 from hazardwise.address.parse import parse  # noqa: E402
 from hazardwise.address.schemes import SchemeTable  # noqa: E402
+from hazardwise.address.score import Places, choose  # noqa: E402
 
 THRESHOLDS = (100, 500, 1000, 5000)
 
 
-def run_grid(rows, grid, table=None):
-    out = []
+def run_grid(rows, grid, table=None, places=None):
+    """Returns (oracle rows, scored rows): the closest-to-truth candidate, and the one the
+    scoring step picks from the municipality / postal code alone."""
+    out, scored = [], []
     for r in rows:
         truth = (float(r["true_lon"]), float(r["true_lat"]))
         a = parse(r["input"])
@@ -65,9 +68,11 @@ def run_grid(rows, grid, table=None):
                     why = f"mile digit > 5 (road {rr.road}, cross road {rr.prefix})"
                 else:
                     why = f"township not in grid (road {rr.road}, cross road {rr.prefix})"
-            out.append({**r, "found": 0, "error_m": "", "n_candidates": 0, "radius_m": "",
-                        "pred_lat": "", "pred_lon": "", "road_kind": getattr(a.rural, "road_kind", ""),
-                        "method_text": why})
+            miss = {**r, "found": 0, "error_m": "", "n_candidates": 0, "radius_m": "",
+                    "pred_lat": "", "pred_lon": "", "road_kind": getattr(a.rural, "road_kind", ""),
+                    "method_text": why}
+            out.append(miss)
+            scored.append({**miss, "confident": 0})
             continue
         best = min(cands, key=lambda p: distance_m((p.lon, p.lat), truth))
         out.append({**r, "found": 1, "error_m": round(distance_m((best.lon, best.lat), truth), 1),
@@ -75,7 +80,13 @@ def run_grid(rows, grid, table=None):
                     "pred_lat": round(best.lat, 6), "pred_lon": round(best.lon, 6),
                     "road_kind": getattr(a.rural, "road_kind", "lld" if a.lld else ""),
                     "method_text": best.method})
-    return out
+        ch = choose(cands, a, places or Places([]))
+        p = ch.best
+        scored.append({**out[-1], "error_m": round(distance_m((p.lon, p.lat), truth), 1),
+                       "radius_m": round(p.radius_m, 1), "pred_lat": round(p.lat, 6),
+                       "pred_lon": round(p.lon, 6), "confident": int(ch.confident),
+                       "method_text": f"{p.method} | {ch.reason}"})
+    return out, scored
 
 
 def run_old(rows, cache_path: Path):
@@ -116,7 +127,7 @@ def summarize(results: dict[str, list[dict]]) -> str:
              "'found' = the method returned any point. Shares within a distance are of ALL cases "
              "(not found counts as a miss).", ""]
     hdr = ("| Method | Kind | Variant | n | found | " + " | ".join(f"<= {t} m" for t in THRESHOLDS)
-           + " | median error (m) | >1 candidate |")
+           + " | median error (m) | >1 candidate | confident |")
     lines += [hdr, "|" + "---|" * (hdr.count("|") - 1)]
     for method, rows in results.items():
         groups = defaultdict(list)
@@ -128,14 +139,18 @@ def summarize(results: dict[str, list[dict]]) -> str:
             errs = [float(r["error_m"]) for r in g if r["found"]]
             share = [sum(e <= t for e in errs) / n for t in THRESHOLDS]
             multi = sum(1 for r in g if int(r["n_candidates"] or 0) > 1)
+            conf = (f"{sum(int(r.get('confident') or 0) for r in g) / n:.0%}"
+                    if "confident" in g[0] else "")
             lines.append(f"| {method} | {kind} | {var} | {n} | {len(errs) / n:.0%} | "
                          + " | ".join(f"{s:.0%}" for s in share)
-                         + f" | {statistics.median(errs):,.0f} | {multi} |" if errs else
+                         + f" | {statistics.median(errs):,.0f} | {multi} | {conf} |" if errs else
                          f"| {method} | {kind} | {var} | {n} | 0% | " + " | ".join("0%" for _ in THRESHOLDS)
-                         + f" | - | {multi} |")
+                         + f" | - | {multi} | {conf} |")
     if "grid" in results:
-        lines += ["", "Grid: when a rural address fits more than one meridian, the closest candidate "
-                  "is used (oracle). The scoring step must make that choice without the truth."]
+        lines += ["", "grid = best case: when an address fits several candidates, the one closest to "
+                  "the truth (oracle). grid_scored = the candidate the scoring step picks from the "
+                  "municipality and postal code alone; this is the honest number. 'confident' = share "
+                  "of cases where the scoring step was sure of its pick."]
     return "\n".join(lines) + "\n"
 
 
@@ -170,7 +185,10 @@ def main(argv=None) -> int:
         if table is not None and not table.schemes:
             print("no scheme table found (run calibrate_rural_schemes.py); using the fixed rule")
             table = None
-        results["grid"] = run_grid(rows, grid, table)
+        places = Places.load()
+        if not places.csd:
+            print("no places table found (run calibrate_rural_schemes.py); scoring has no hints")
+        results["grid"], results["grid_scored"] = run_grid(rows, grid, table, places)
     if "old" in methods:
         results["old"] = run_old(rows, Path(a.out).parent / "cache" / "old_geocoder.json")
 

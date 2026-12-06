@@ -102,3 +102,14 @@ def test_build_and_run(nar, capsys):
     assert float(res[("lld", "clean")]["error_m"]) < 600            # within a quarter section
     assert res[("civic", "clean")]["found"] == "0"                   # grid does not do city addresses
     assert "| grid | rural_grid | all |" in (out / "summary.md").read_text()
+
+
+def test_calibration_writes_places(nar):
+    out = nar / "data" / "rural_schemes_ab.csv"
+    assert load("calibrate_rural_schemes").main(
+        ["--nar", str(nar / "NAR"), "--grid", str(nar / "townships.geojson"),
+         "--out", str(out), "--exclude", ""]) == 0
+    places = {(r["kind"], r["key"]): r for r in csv.DictReader(open(out.parent / "places_ab.csv"))}
+    # every building counted once (the Ontario point is dropped by the loader)
+    assert ("postal", "T8B 1A1") not in places          # fewer than 3 buildings: not kept
+    assert not any(k == ("csd", "NOWHERE") for k in places)

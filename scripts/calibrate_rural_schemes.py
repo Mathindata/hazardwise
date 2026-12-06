@@ -21,6 +21,7 @@ from __future__ import annotations
 import argparse
 import csv
 import math
+import random
 import re
 import statistics
 import sys
@@ -136,17 +137,63 @@ def calibrate(records, grid, min_n=8):
     return sorted(out, key=lambda r: -int(r.get("n_fit", 0)))
 
 
-def nar_records(nar_root: Path, exclude: set[str] = frozenset()):
+class PlaceCollector:
+    """Where each municipality and postal area really is: a capped random sample of building
+    points per key, summarised as median position and the radius holding 90% of buildings."""
+
+    CAP = {"csd": 3000, "fsa": 3000, "postal": 200}
+
+    def __init__(self, seed: int = 3):
+        self.pts: dict[tuple, list] = defaultdict(list)
+        self.seen: dict[tuple, int] = defaultdict(int)
+        self.rnd = random.Random(seed)
+
+    def add(self, kind: str, key: str, lon: float, lat: float):
+        if not key:
+            return
+        k = (kind, key)
+        self.seen[k] += 1
+        bucket, cap = self.pts[k], self.CAP[kind]
+        if len(bucket) < cap:
+            bucket.append((lon, lat))
+        else:                                    # reservoir sampling keeps it uniform
+            j = self.rnd.randrange(self.seen[k])
+            if j < cap:
+                bucket[j] = (lon, lat)
+
+    def rows(self, min_n: int = 3):
+        from hazardwise.address.grid import distance_m
+        for (kind, key), pts in sorted(self.pts.items()):
+            if len(pts) < min_n:
+                continue
+            lon = statistics.median(p[0] for p in pts)
+            lat = statistics.median(p[1] for p in pts)
+            d = sorted(distance_m((lon, lat), p) for p in pts)
+            yield {"kind": kind, "key": key, "lat": round(lat, 5), "lon": round(lon, 5),
+                   "n": self.seen[(kind, key)], "r90_m": round(d[int(0.9 * (len(d) - 1))])}
+
+
+def nar_records(nar_root: Path, exclude: set[str] = frozenset(), places: PlaceCollector | None = None):
     locs = nb.load_locations(nb.find_files(nar_root, "Location"))
     seen = set()
     for r in nb.read_rows(nb.find_files(nar_root, "Address")):
         loc = locs.get(r.get("LOC_GUID"))
+        if not loc or r.get("LOC_GUID") in exclude:
+            continue
+        if places is not None and r["LOC_GUID"] not in seen:
+            pc = (r.get("MAIL_POSTAL_CODE") or "").replace(" ", "").upper()
+            places.add("csd", (r.get("CSD_ENG_NAME") or "").strip(), loc["lon"], loc["lat"])
+            if len(pc) == 6:
+                places.add("fsa", pc[:3], loc["lon"], loc["lat"])
+                places.add("postal", f"{pc[:3]} {pc[3:]}", loc["lon"], loc["lat"])
         num = (r.get("CIVIC_NO") or "").strip()
-        if not loc or r.get("APT_NO_LABEL") or not re.fullmatch(r"\d{4,6}", num):
+        if r.get("APT_NO_LABEL") or not re.fullmatch(r"\d{4,6}", num):
+            seen.add(r["LOC_GUID"])
             continue
         street = nb.street_of(r)
         m = nb.ROAD_WORDS.search(street)
-        if not m or r["LOC_GUID"] in seen or r["LOC_GUID"] in exclude:
+        if not m or r["LOC_GUID"] in seen:
+            seen.add(r["LOC_GUID"])
             continue
         seen.add(r["LOC_GUID"])
         kind = "range" if m.group(1).upper().startswith(("RANGE", "RGE")) else "township"
@@ -173,8 +220,19 @@ def main(argv=None) -> int:
     if a.exclude and Path(a.exclude).exists():
         exclude = {r["loc_guid"] for r in csv.DictReader(open(a.exclude, encoding="utf-8"))}
         print(f"holding out {len(exclude):,} benchmark buildings from the fit")
-    recs = list(nar_records(Path(a.nar), exclude))
+    places = PlaceCollector()
+    recs = list(nar_records(Path(a.nar), exclude, places))
     print(f"{len(recs):,} rural addresses with building points")
+    pout = Path(a.out).parent / "places_ab.csv"
+    pout.parent.mkdir(parents=True, exist_ok=True)
+    prow = list(places.rows())
+    with open(pout, "w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=["kind", "key", "lat", "lon", "n", "r90_m"])
+        w.writeheader()
+        w.writerows(prow)
+    print(f"saved {pout}: {sum(r['kind'] == 'csd' for r in prow)} municipalities, "
+          f"{sum(r['kind'] == 'fsa' for r in prow)} postal areas, "
+          f"{sum(r['kind'] == 'postal' for r in prow)} postal codes")
     rows = calibrate(recs, grid)
     out = Path(a.out)
     out.parent.mkdir(parents=True, exist_ok=True)
