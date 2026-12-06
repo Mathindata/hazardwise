@@ -90,3 +90,10 @@ def test_typo_matching():
     assert match_key("xyz", keys) is None
     assert match_key("bevr", ["beaver", "bever"]) == "bever"     # 1 edit beats 2
     assert match_key("bea", ["bear", "beat"]) is None            # tie: refuse to guess
+
+
+def test_typo_in_the_word_county(table):
+    from hazardwise.address.schemes import norm
+    assert norm("red deer coutny") == "red deer" and norm("Strathcona Cuonty") == "strathcona"
+    assert norm("Countess") == "countess"                       # 2 edits from county: a real word
+    assert table.lookup("strathcona coutny")[0].csd == "Strathcona County"

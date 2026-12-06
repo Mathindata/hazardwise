@@ -25,11 +25,19 @@ _DROP = {"county", "of", "the", "no", "md", "municipal", "district", "municipali
          "specialized", "sm", "id", "improvement", "special", "area"}
 
 
+def _generic(w: str) -> bool:
+    """A word to ignore when comparing names: 'county', 'no', ... also when mistyped
+    ('coutny'), for the longer ones, where a one-letter slip cannot make another real word."""
+    if w in _DROP:
+        return True
+    return len(w) >= 5 and any(len(d) >= 5 and osa_distance(w, d) <= 1 for d in _DROP)
+
+
 def norm(name: str) -> str:
-    """'Wetaskiwin County No. 10' and 'County of Wetaskiwin' -> 'wetaskiwin'."""
+    """'Wetaskiwin County No. 10', 'County of Wetaskiwin', 'wetaskiwin coutny' -> 'wetaskiwin'."""
     words = re.sub(r"[^a-z ]", " ", name.lower()).split()
     words = ["st" if w in ("st", "ste", "saint", "sainte") else w for w in words]
-    return " ".join(w for w in words if w not in _DROP)
+    return " ".join(w for w in words if not _generic(w))
 
 
 def osa_distance(a: str, b: str) -> int:
