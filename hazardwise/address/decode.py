@@ -52,7 +52,15 @@ def bilinear(t: Township, u: float, v: float) -> LonLat:
     quadrilateral (range lines converge going north), so its width depends on v.
     Bilinear interpolation follows the real edges.
     """
-    raise NotImplementedError("bilinear: step 1")
+    se_weight = (1 - u) * (1 - v)
+    sw_weight = u * (1 - v)
+    ne_weight = (1 - u) * v
+    nw_weight = u * v
+    lon, lat = (
+        se * se_weight + sw * sw_weight + ne * ne_weight + nw * nw_weight
+        for se, sw, ne, nw in zip(t.se, t.sw, t.ne, t.nw)
+    )
+    return lon, lat
 
 
 # ------------------------------------------------------------------ YOUR PART, step 2
@@ -81,7 +89,36 @@ def lld_point(lld: LLD, grid: TownshipGrid) -> GridPoint | None:
     radius_m = half the diagonal of the parcel: section MILE_M*sqrt(2)/2, quarter half that,
     LSD a quarter of that.
     """
-    raise NotImplementedError("lld_point: step 2")
+    township = grid.get(lld.meridian, lld.range, lld.township)
+    if township is None:
+        return None
+
+    row, col = divmod(lld.section - 1, 6)
+    if row % 2:
+        col = 5 - col
+
+    description = f"{lld.section}-{lld.township}-{lld.range}-W{lld.meridian}"
+    if lld.lsd is not None:
+        lsd_row, lsd_col = divmod(lld.lsd - 1, 4)
+        if lsd_row % 2:
+            lsd_col = 3 - lsd_col
+        east_offset = (lsd_col + 0.5) / 4
+        south_offset = (lsd_row + 0.5) / 4
+        parcel_width = 0.25
+        method = f"{lld.lsd}-{description}: LSD centre"
+    elif lld.quarter is not None:
+        east_offset = 0.75 if lld.quarter.endswith("W") else 0.25
+        south_offset = 0.75 if lld.quarter.startswith("N") else 0.25
+        parcel_width = 0.5
+        method = f"{lld.quarter}-{description}: quarter centre"
+    else:
+        east_offset = south_offset = 0.5
+        parcel_width = 1.0
+        method = f"{description}: section centre"
+
+    lon, lat = bilinear(township, (col + east_offset) / 6, (row + south_offset) / 6)
+    radius_m = MILE_M * parcel_width * math.sqrt(2) / 2
+    return GridPoint(lon, lat, lld.meridian, lld.range, lld.township, radius_m, method)
 
 
 # ------------------------------------------------------------------ YOUR PART, step 3
@@ -112,4 +149,36 @@ def rural_points(r: RuralGrid, grid: TownshipGrid) -> list[GridPoint]:
       * otherwise radius_m = MILE_M / r.units_per_mile (one address unit)
       * road_kind "highway": return [] for now (a highway can run either way)
     """
-    raise NotImplementedError("rural_points: step 3")
+    if r.road_kind not in ("range", "township"):
+        return []
+
+    road_grid_number, road_mile = divmod(r.road, 10)
+    cross_grid_number, cross_mile = divmod(r.prefix, 10)
+    if road_mile > 5 or cross_mile > 5:
+        return []
+
+    if r.units_per_mile is None:
+        offset = 0.5
+        radius_m = MILE_M / 2
+        method = "Rural grid address: midpoint of the mile"
+    else:
+        offset = r.units / r.units_per_mile
+        radius_m = MILE_M / r.units_per_mile
+        method = "Rural grid address: calculated from address units"
+
+    if r.road_kind == "range":
+        range_number, township_number = road_grid_number, cross_grid_number
+        u, v = road_mile / 6, (cross_mile + offset) / 6
+    else:
+        range_number, township_number = cross_grid_number, road_grid_number
+        u, v = (cross_mile + offset) / 6, road_mile / 6
+
+    points = []
+    for meridian in grid.meridians_with(range_number, township_number):
+        township = grid.get(meridian, range_number, township_number)
+        if township is not None:
+            lon, lat = bilinear(township, u, v)
+            points.append(GridPoint(
+                lon, lat, meridian, range_number, township_number, radius_m, method
+            ))
+    return points
