@@ -193,8 +193,12 @@ def main(argv=None) -> int:
         town = (r.get("CSD_ENG_NAME") or "").strip()
         postal = (r.get("MAIL_POSTAL_CODE") or "").strip()
         street = street_of(r)
+        # survey (DLS) fields: in the Address file since the 2025-26 releases, Location before
+        dls = {k: (r.get(f) or loc.get(k, "")) for k, f in (
+            ("lsd", "BG_DLS_LSD"), ("qtr", "BG_DLS_QTR"), ("sec", "BG_DLS_SCTN"),
+            ("twp", "BG_DLS_TWNSHP"), ("rge", "BG_DLS_RNG"), ("mer", "BG_DLS_MRD"))}
         base = {"csd": town, "postal": postal, "true_lat": loc["lat"], "true_lon": loc["lon"],
-                "loc_guid": r["LOC_GUID"], "_loc": loc}
+                "loc_guid": r["LOC_GUID"], "_loc": {**loc, **{k: v for k, v in dls.items() if v}}}
         if ROAD_WORDS.search(street) and re.fullmatch(r"\d{5,6}", num):
             rural.append({**base, "civic": num, "road": nice_road(street)})
         elif num and street and r["LOC_GUID"] not in seen_loc:
