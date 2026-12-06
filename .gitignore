@@ -35,3 +35,4 @@ Thumbs.db
 *(2).md
 # Downloaded reference data (re-create with scripts/fetch_ats_grid.py)
 data/ats/
+benchmarks/cache/
