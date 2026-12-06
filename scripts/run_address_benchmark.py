@@ -49,12 +49,24 @@ def run_grid(rows, grid):
         elif a.rural:
             cands = rural_points(a.rural, grid)
         if not cands:
+            why = f"no grid candidate (parsed as {a.kind})"
+            if a.rural:
+                rr = a.rural
+                if rr.road_kind == "highway":
+                    why = "highway address (not decoded yet)"
+                elif rr.road % 10 > 5 or rr.prefix % 10 > 5:
+                    why = f"mile digit > 5 (road {rr.road}, cross road {rr.prefix})"
+                else:
+                    why = f"township not in grid (road {rr.road}, cross road {rr.prefix})"
             out.append({**r, "found": 0, "error_m": "", "n_candidates": 0, "radius_m": "",
-                        "method_text": f"no grid candidate (parsed as {a.kind})"})
+                        "pred_lat": "", "pred_lon": "", "road_kind": getattr(a.rural, "road_kind", ""),
+                        "method_text": why})
             continue
         best = min(cands, key=lambda p: distance_m((p.lon, p.lat), truth))
         out.append({**r, "found": 1, "error_m": round(distance_m((best.lon, best.lat), truth), 1),
                     "n_candidates": len(cands), "radius_m": round(best.radius_m, 1),
+                    "pred_lat": round(best.lat, 6), "pred_lon": round(best.lon, 6),
+                    "road_kind": getattr(a.rural, "road_kind", "lld" if a.lld else ""),
                     "method_text": best.method})
     return out
 
