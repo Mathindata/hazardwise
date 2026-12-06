@@ -21,7 +21,7 @@ from .grid import MILE_M
 from .parse import RuralGrid
 
 DEFAULT_PATH = Path(__file__).parent / "data" / "rural_schemes_ab.csv"
-_DROP = {"county", "of", "the", "no", "md", "municipal", "district", "municipality",
+_DROP = {"county", "rural", "of", "the", "no", "md", "municipal", "district", "municipality",
          "specialized", "sm", "id", "improvement", "special", "area"}
 
 

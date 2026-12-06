@@ -57,8 +57,8 @@ def run_sat_report(address, *, coords=None, out_root=Path("reports_sat"),
                                 "coordinates supplied directly")
     else:
         if geocoder is None:
-            from .geocoding.rural import RuralAwareGeocoder
-            geocoder = RuralAwareGeocoder()
+            from .geocoding.grid_first import GridFirstGeocoder
+            geocoder = GridFirstGeocoder()
         geo = geocoder.geocode(address)
     from . import params as _P
     if region_km is None:

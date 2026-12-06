@@ -105,8 +105,8 @@ def run_report(
     hydat_vintage: str | None = None,
 ) -> tuple[Path, str, FloodRiskEstimate]:
     if geocoder is None:
-        from .geocoding.rural import RuralAwareGeocoder
-        geocoder = RuralAwareGeocoder(base=NominatimGeocoder())
+        from .geocoding.grid_first import GridFirstGeocoder
+        geocoder = GridFirstGeocoder()
     own_db = hydat is None
     hydat = hydat or HydatDB()
     try:

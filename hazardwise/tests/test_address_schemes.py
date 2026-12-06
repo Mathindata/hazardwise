@@ -95,5 +95,6 @@ def test_typo_matching():
 def test_typo_in_the_word_county(table):
     from hazardwise.address.schemes import norm
     assert norm("red deer coutny") == "red deer" and norm("Strathcona Cuonty") == "strathcona"
-    assert norm("Countess") == "countess"                       # 2 edits from county: a real word
+    assert norm("Countess") == "countess"
+    assert norm("Rural Two Hills County") == norm("Two Hills County No. 21") == "two hills"                       # 2 edits from county: a real word
     assert table.lookup("strathcona coutny")[0].csd == "Strathcona County"

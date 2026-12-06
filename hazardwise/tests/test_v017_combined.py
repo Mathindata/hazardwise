@@ -143,13 +143,16 @@ def test_v019_locality_fallback_is_gated():
     assert "centroid" in r.method             # triggers the precision gate
 
 def test_v019_all_three_pipelines_use_rural_cascade():
-    """Regression for the gap this test exists to prevent: the rural
-    geocoder must be the default in EVERY entry point, not just satellite."""
+    """Regression for the gap this test exists to prevent: the rural-aware
+    geocoding must be the default in EVERY entry point, not just satellite.
+    Since the address resolver, that default is GridFirstGeocoder, which
+    tries the survey grid first and falls back to RuralAwareGeocoder."""
     from pathlib import Path
     import hazardwise
     root = Path(hazardwise.__file__).parent
     for fn in ("pipeline.py", "sat_pipeline.py", "fire_pipeline.py"):
-        assert "RuralAwareGeocoder" in (root / fn).read_text(), fn
+        assert "GridFirstGeocoder" in (root / fn).read_text(), fn
+    assert "RuralAwareGeocoder" in (root / "geocoding" / "grid_first.py").read_text()
 
 def test_v020_bump_aware_flood_audit():
     from hazardwise.satellite.integrity import grade_vs_map
