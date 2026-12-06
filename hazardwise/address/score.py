@@ -14,14 +14,13 @@ best candidate is inside an area and the runner-up is clearly worse (or there is
 from __future__ import annotations
 
 import csv
-import difflib
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from .decode import GridPoint
 from .grid import distance_m
 from .parse import ParsedAddress
-from .schemes import norm
+from .schemes import match_key, norm
 
 DEFAULT_PATH = Path(__file__).parent / "data" / "places_ab.csv"
 MIN_RADIUS_M = 3000.0      # a small town or one postal code still deserves a few km of slack
@@ -71,8 +70,8 @@ class Places:
         n = norm(name)
         if n in self.csd_norm:
             return self.csd_norm[n]
-        close = difflib.get_close_matches(n, list(self.csd_norm), n=1, cutoff=0.85)
-        return self.csd_norm[close[0]] if close else None
+        k = match_key(n, list(self.csd_norm))
+        return self.csd_norm[k] if k else None
 
     def hints(self, a: ParsedAddress) -> list[Hint]:
         """Every area the address names, smallest first."""

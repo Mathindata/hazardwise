@@ -32,6 +32,37 @@ def norm(name: str) -> str:
     return " ".join(w for w in words if w not in _DROP)
 
 
+def osa_distance(a: str, b: str) -> int:
+    """Edit distance where insert, delete, replace AND swapping two neighbouring letters each
+    cost 1 (optimal string alignment). 'tabre' -> 'taber' is 1, not 2."""
+    d = [[0] * (len(b) + 1) for _ in range(len(a) + 1)]
+    for i in range(len(a) + 1):
+        d[i][0] = i
+    for j in range(len(b) + 1):
+        d[0][j] = j
+    for i in range(1, len(a) + 1):
+        for j in range(1, len(b) + 1):
+            cost = a[i - 1] != b[j - 1]
+            d[i][j] = min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost)
+            if i > 1 and j > 1 and a[i - 1] == b[j - 2] and a[i - 2] == b[j - 1]:
+                d[i][j] = min(d[i][j], d[i - 2][j - 2] + 1)
+    return d[-1][-1]
+
+
+def match_key(n: str, keys: list[str]) -> str | None:
+    """The one key within typo distance of n (1 edit for short names, 2 from 9 letters on).
+    None if no key, or more than one key, is that close: better no match than a wrong one."""
+    if not n:
+        return None
+    limit = 1 if len(n) < 9 else 2
+    near = [(osa_distance(n, k), k) for k in keys if abs(len(k) - len(n)) <= limit]
+    near = sorted(x for x in near if x[0] <= limit)
+    if near and (len(near) == 1 or near[0][0] < near[1][0]):
+        return near[0][1]
+    close = difflib.get_close_matches(n, keys, n=2, cutoff=0.88)
+    return close[0] if len(close) == 1 else None
+
+
 @dataclass(frozen=True)
 class Scheme:
     csd: str
@@ -93,9 +124,9 @@ class SchemeTable:
         n = norm(locality)
         if n in self.by_norm:
             return self.by_norm[n], "same name, different form"
-        close = difflib.get_close_matches(n, list(self.by_norm), n=1, cutoff=0.85)
-        if close:
-            return self.by_norm[close[0]], f"spelling corrected to '{self.by_norm[close[0]].csd}'"
+        k = match_key(n, list(self.by_norm))
+        if k:
+            return self.by_norm[k], f"spelling corrected to '{self.by_norm[k].csd}'"
         return None, f"'{locality}' not in the scheme table"
 
     def common(self) -> list[Scheme]:

@@ -146,6 +146,16 @@ def summarize(results: dict[str, list[dict]]) -> str:
                          + f" | {statistics.median(errs):,.0f} | {multi} | {conf} |" if errs else
                          f"| {method} | {kind} | {var} | {n} | 0% | " + " | ".join("0%" for _ in THRESHOLDS)
                          + f" | - | {multi} | {conf} |")
+    sc = [r for r in results.get("grid_scored", []) if r["case_kind"] == "rural_grid"]
+    if sc:
+        lines += ["", "## How far to trust a confident pick (rural, all variants)", "",
+                  "| Pick | n | <= 500 m | <= 1000 m | median error (m) |", "|---|---:|---:|---:|---:|"]
+        for label, g in (("confident", [r for r in sc if r.get("confident") == 1]),
+                         ("not confident", [r for r in sc if r.get("confident") != 1 and r["found"]])):
+            e = [float(r["error_m"]) for r in g if r["found"]]
+            if e:
+                lines.append(f"| {label} | {len(e)} | {sum(x <= 500 for x in e) / len(e):.0%} | "
+                             f"{sum(x <= 1000 for x in e) / len(e):.0%} | {statistics.median(e):,.0f} |")
     if "grid" in results:
         lines += ["", "grid = best case: when an address fits several candidates, the one closest to "
                   "the truth (oracle). grid_scored = the candidate the scoring step picks from the "

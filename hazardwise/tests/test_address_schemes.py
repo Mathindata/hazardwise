@@ -78,3 +78,15 @@ def test_empty_table_changes_nothing():
     a = parse("52137 Range Road 222, Strathcona County, AB")
     [(r, s)] = SchemeTable([]).apply(a.rural, a.locality)
     assert r == a.rural and s is None
+
+
+def test_typo_matching():
+    from hazardwise.address.schemes import match_key, osa_distance
+    assert osa_distance("tabre", "taber") == 1 and osa_distance("abc", "abc") == 0
+    keys = ["taber", "strathcona", "wetaskiwin", "beaver", "bever lake"]
+    assert match_key("tabre", keys) == "taber"
+    assert match_key("strathcnoa", keys) == "strathcona"
+    assert match_key("wetaksiwni", keys) == "wetaskiwin"        # 2 swaps, long name
+    assert match_key("xyz", keys) is None
+    assert match_key("bevr", ["beaver", "bever"]) == "bever"     # 1 edit beats 2
+    assert match_key("bea", ["bear", "beat"]) is None            # tie: refuse to guess
