@@ -93,7 +93,8 @@ def test_build_and_run(nar, capsys):
 
     out = nar / "results"
     assert load("run_address_benchmark").main(
-        ["--bench", str(bench), "--grid", str(nar / "townships.geojson"), "--out", str(out)]) == 0
+        ["--bench", str(bench), "--grid", str(nar / "townships.geojson"), "--out", str(out),
+         "--no-schemes"]) == 0      # the fake township must not get a real county's scheme
     res = {(r["case_kind"], r["variant"]): r for r in csv.DictReader(open(out / "grid.csv"))}
     for var in ("clean", "abbrev", "mailing", "no_town", "lower_typo"):
         r = res[("rural_grid", var)]

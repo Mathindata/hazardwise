@@ -79,7 +79,13 @@ class RuralAwareGeocoder:
                 # GeocodeResult is frozen: build a new one instead of assigning.
                 # (Assigning raised inside the old try, so every stage-2 hit was lost.)
                 note = (getattr(r, "method", "") or "") + f" [rural variant: '{v}']"
-                return dataclasses.replace(r, method=note)
+                if dataclasses.is_dataclass(r):      # the real, frozen GeocodeResult
+                    return dataclasses.replace(r, method=note)
+                try:                                 # other result objects (tests, plug-ins)
+                    r.method = note
+                except AttributeError:
+                    pass
+                return r
             for q in [address] + _variants(address):          # stage 3
                 try:
                     hit = _photon(q)
